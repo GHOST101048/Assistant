@@ -1,0 +1,16 @@
+# environment / downloads
+.venv/
+models/
+.webview/
+__pycache__/
+# runtime files
+*.log
+.heartbeat
+.active
+*.tmp
+# old manual backups (git keeps the history now)
+*.bak
+*.bak[0-9]*
+*.lastgood.json
+usage.json
+programs.json

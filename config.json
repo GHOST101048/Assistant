@@ -1,0 +1,115 @@
+{
+  "assistant_name": "ASSISTANT",
+  "assistant_spoken": "แอสซิสแทนต์",
+  "assistant_variants": [],
+  "setup_done": false,
+  "_setup_done_help": "false = เปิดหน้าตั้งค่าครั้งแรก (สแกนเครื่อง ตั้งชื่อ ลองเรียกชื่อ ไมค์ Chrome) ตอนเปิดโปรแกรม",
+  "_assistant_name_help": "assistant_name = ชื่อบนจอ (มุมซ้ายบน), assistant_spoken = คำอ่านภาษาไทยที่ใช้ในคำสั่ง เช่น รีสตาร์ทจาร์วิส (เว้นว่าง = ใช้ชื่อบนจอ)",
+  "hotwords": "เปิด ปิด สลับไป ค้นหา เสียง ความสว่าง เพลง จับเวลา เตือน หน้าต่าง ยืนยัน ยกเลิก โครม ยูทูบ โหมดเกม ปิดเครื่อง รีสตาร์ท",
+  "match_cutoff": 60,
+  "whisper_model": "large-v3-turbo",
+  "device": "cuda",
+  "compute_type": "int8_float16",
+  "language": "th",
+  "voice_name": "Pattara",
+  "search_url": "https://www.google.com/search?q={q}",
+  "youtube_search_url": "https://www.youtube.com/results?search_query={q}",
+  "_websites_help": "profile = โปรไฟล์ Chrome ที่บังคับใช้เสมอ (ชื่อโฟลเดอร์ เช่น Default), null = ถามหรือเปิดในเบราว์เซอร์ปกติ",
+  "websites": {
+    "https://www.youtube.com": {
+      "label": "YouTube",
+      "profile": null,
+      "names": [
+        "ยูทูบ",
+        "ยูทูป",
+        "youtube",
+        "ยูทู"
+      ]
+    },
+    "https://www.facebook.com": {
+      "label": "Facebook",
+      "profile": null,
+      "names": [
+        "เฟสบุ๊ก",
+        "เฟซบุ๊ก",
+        "เฟสบุ๊ค",
+        "เฟซบุ๊ค",
+        "เฟส",
+        "facebook"
+      ]
+    },
+    "https://mail.google.com": {
+      "label": "Gmail",
+      "profile": null,
+      "names": [
+        "จีเมล",
+        "จีเมล์",
+        "gmail",
+        "อีเมล",
+        "อีเมล์"
+      ]
+    },
+    "https://www.instagram.com": {
+      "label": "Instagram",
+      "profile": null,
+      "names": [
+        "ไอจี",
+        "อินสตาแกรม",
+        "อินสตา",
+        "ig",
+        "instagram"
+      ]
+    },
+    "https://classroom.google.com": {
+      "label": "Google Classroom",
+      "profile": null,
+      "names": [
+        "คลาสรูม",
+        "คลาสรูมส์",
+        "classroom",
+        "กูเกิลคลาสรูม"
+      ]
+    },
+    "https://github.com": {
+      "label": "GitHub",
+      "profile": null,
+      "names": [
+        "กิตฮับ",
+        "กิทฮับ",
+        "กิตฮัป",
+        "กิ๊ตฮับ",
+        "github"
+      ]
+    }
+  },
+  "excluded_apps": [],
+  "chrome_profiles": {},
+  "mic_device": null,
+  "min_threshold": 0.012,
+  "silence_seconds": 0.7,
+  "max_utterance_seconds": 12,
+  "follow_up_seconds": 7,
+  "chrome_profile_labels": {},
+  "ui": true,
+  "ui_show_at_start": true,
+  "widget_enabled": true,
+  "widget_size": 96,
+  "modes": {},
+  "game_mode": false,
+  "game_model": "small",
+  "game_cpu_threads": 4,
+  "vad": "silero",
+  "vad_on": 0.4,
+  "vad_off": 0.3,
+  "vad_min_rms": 0.003,
+  "_idle_help": "ไม่มีคนพูดกี่นาทีแล้วเริ่มประหยัด RAM: trim = คืน RAM ที่ไม่ได้ใช้ให้ Windows (0 = ปิด), unload = ปล่อยโมเดล Whisper ออกจาก RAM/การ์ดจอ แล้วโหลดใหม่ตอนได้ยินเสียงพูด (~4-7 วิ, 0 = ปิด)",
+  "idle_trim_minutes": 3,
+  "idle_unload_minutes": 10,
+  "_hotkey_help": "คีย์ลัดเปิด/พักระบบ เช่น ctrl+space, ctrl+alt+g, ctrl+shift+f9 / start_paused = เปิดเครื่องมาให้อยู่ในโหมดพักก่อน",
+  "hotkey": "ctrl+space",
+  "reply_style": "short",
+  "_reply_style_help": "short = คำสั่งที่เห็นผลบนจอ (เปิด/ปิดโปรแกรม ย่อหน้าต่าง...) ตอบด้วยเสียงติ๊งแทนการพูด, full = พูดทุกครั้ง",
+  "bubble_enabled": true,
+  "echo_tail_seconds": 0.6,
+  "_hotwords_help": "คำที่ช่วยให้ Whisper ฟังถูก: ใส่แค่คำที่ใช้บ่อยจริง (ดู tests/miss_report.py) รายการยาวเกินทำให้เดาคำเหล่านี้ผิดที่ hotwords_old = รายการเดิม"
+}

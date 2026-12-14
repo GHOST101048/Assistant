@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Voice Assistant</title>
+<style>
+  :root {
+    --bg: #04090f;
+    --panel: rgba(8, 22, 34, 0.72);
+    --line: rgba(0, 229, 255, 0.22);
+    --c: #00e5ff;          /* state colour, changed by JS */
+    --text: #cfefff;
+    --dim: #5f8597;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+    font-family: "Segoe UI", "Leelawadee UI", Tahoma, sans-serif; user-select: none; }
+  body::before { /* faint grid */
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background-image: linear-gradient(rgba(0,229,255,.04) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(0,229,255,.04) 1px, transparent 1px);
+    background-size: 32px 32px; }
+
+  /* ---------- top bar ---------- */
+  .bar { height: 40px; display: flex; align-items: center; padding: 0 10px 0 16px;
+    border-bottom: 1px solid var(--line); position: relative; z-index: 2; }
+  .brand { font-weight: 700; letter-spacing: .5em; color: var(--c); font-size: 14px;
+    text-shadow: 0 0 12px var(--c); transition: color .4s, text-shadow .4s; }
+  .brand small { letter-spacing: .15em; color: var(--dim); font-weight: 400; margin-left: 10px; font-size: 11px; }
+  .bar .sp { flex: 1; height: 100%; }
+  .btn { width: 30px; height: 26px; border: 1px solid var(--line); background: transparent; color: var(--dim);
+    border-radius: 4px; margin-left: 6px; cursor: pointer; font-size: 13px; }
+  .btn:hover { color: var(--c); border-color: var(--c); }
+  .btn.x:hover { color: #ff5b6b; border-color: #ff5b6b; }
+  .btn.wbtn { width: auto; padding: 0 10px; font-size: 12px; letter-spacing: .03em; }
+  .btn.wbtn.on { color: var(--c); border-color: var(--c); box-shadow: 0 0 10px rgba(0,229,255,.25) inset; }
+
+  /* ---------- full layout ---------- */
+  .main { position: absolute; inset: 40px 0 0 0; display: grid;
+    grid-template-columns: 230px 1fr 260px; gap: 14px; padding: 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px;
+    position: relative; overflow: hidden; }
+  .panel h3 { font-size: 11px; letter-spacing: .25em; color: var(--dim); font-weight: 600; margin-bottom: 10px; }
+  .panel::after { /* corner brackets */
+    content: ""; position: absolute; inset: 4px; pointer-events: none;
+    background:
+      linear-gradient(var(--c),var(--c)) top left/12px 1px no-repeat,
+      linear-gradient(var(--c),var(--c)) top left/1px 12px no-repeat,
+      linear-gradient(var(--c),var(--c)) bottom right/12px 1px no-repeat,
+      linear-gradient(var(--c),var(--c)) bottom right/1px 12px no-repeat;
+    opacity: .7; }
+
+  .clock { font-size: 40px; font-weight: 300; letter-spacing: .05em; color: #fff;
+    font-variant-numeric: tabular-nums; }
+  .date { color: var(--dim); font-size: 13px; margin-top: 2px; }
+  .stat { margin-top: 16px; }
+  .stat .row { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); }
+  .stat .row b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .meter { height: 4px; background: rgba(255,255,255,.06); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--c); box-shadow: 0 0 8px var(--c);
+    transition: width .6s, background .4s; }
+
+  .center { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; }
+  #orb { width: 100%; max-width: 420px; aspect-ratio: 1; }
+  .state { margin-top: 4px; font-size: 12px; letter-spacing: .35em; color: var(--c); text-transform: uppercase;
+    transition: color .4s; }
+  .heard { margin-top: 14px; color: var(--dim); font-size: 14px; min-height: 20px; text-align: center; max-width: 92%; }
+  .heard::before { content: "🎙 "; opacity: .6; }
+  .heard:empty::before { content: ""; }
+  .reply { margin-top: 6px; font-size: 19px; color: #fff; text-align: center; min-height: 28px; max-width: 92%;
+    text-shadow: 0 0 14px rgba(0,229,255,.35); }
+
+  .hist { list-style: none; overflow-y: auto; height: calc(100% - 24px); padding-right: 4px; }
+  .hist::-webkit-scrollbar { width: 4px; } .hist::-webkit-scrollbar-thumb { background: var(--line); }
+  .hist li { font-size: 12.5px; padding: 8px 0 8px 10px; border-left: 2px solid var(--line); margin-bottom: 6px;
+    animation: slide .35s ease-out; }
+  .hist li .t { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .hist li .q { color: var(--text); margin-top: 2px; }
+  .hist li .a { color: var(--c); margin-top: 2px; }
+  @keyframes slide { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+
+  .hist li { cursor: pointer; }
+  .hist li:hover { border-left-color: var(--c); background: rgba(0,229,255,.04); }
+  .hist li.ign .a { color: var(--dim); font-style: italic; }
+  .btn.wbtn.busy { opacity: .6; pointer-events: none; }
+
+  /* ---------- favourites + typed command (left panel) ---------- */
+  .favh { margin-top: 16px; }
+  .favs { display: flex; flex-wrap: wrap; gap: 5px; }
+  .favs .none { font-size: 11.5px; color: var(--dim); line-height: 1.6; }
+  .favs button { border: 1px solid var(--line); background: rgba(0,229,255,.05); color: var(--text); border-radius: 4px;
+    font: inherit; font-size: 12px; padding: 3px 8px; cursor: pointer; max-width: 100%; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .favs button:hover { border-color: var(--c); color: #fff; }
+  .typecmd { margin-top: 10px; width: 100%; background: #020a10; border: 1px solid var(--line); color: #fff;
+    border-radius: 4px; padding: 6px 8px; font: inherit; font-size: 12.5px; user-select: text; }
+  .typecmd:focus { outline: none; border-color: var(--c); }
+
+  /* ---------- help + settings dialogs ---------- */
+  .dlg.wide { width: 640px; }
+  .dlg .scroll { overflow-y: auto; padding-right: 6px; }
+  .dlg .scroll::-webkit-scrollbar { width: 4px; } .dlg .scroll::-webkit-scrollbar-thumb { background: var(--line); }
+  .helpgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+  .helpgrid h5 { color: var(--c); font-size: 12px; letter-spacing: .1em; margin-bottom: 4px; }
+  .helpgrid p { font-size: 12.5px; line-height: 1.75; color: var(--text); }
+  .helpgrid b { color: #fff; font-weight: 600; }
+  .set { display: grid; grid-template-columns: 170px 1fr; gap: 9px 12px; align-items: center; font-size: 13px; }
+  .set .k { color: var(--dim); }
+  .set select, .set input[type=number], .set input[type=text] { background: #020a10; border: 1px solid var(--line);
+    color: #fff; border-radius: 4px; padding: 5px 7px; font: inherit; font-size: 13px; user-select: text; }
+  .set input[type=checkbox] { accent-color: #00e5ff; width: 16px; height: 16px; }
+  .sec { color: var(--c); font-size: 12px; letter-spacing: .15em; margin: 14px 0 6px; }
+  .rows { border: 1px solid var(--line); border-radius: 4px; max-height: 170px; overflow-y: auto; }
+  .rows div { display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: 12.5px; }
+  .rows div:nth-child(odd) { background: rgba(255,255,255,.02); }
+  .rows span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rows .dim { color: var(--dim); }
+  .rows button, .addweb button { border: 1px solid var(--line); background: none; color: var(--dim); border-radius: 3px;
+    font: inherit; font-size: 11.5px; padding: 1px 7px; cursor: pointer; }
+  .rows button:hover { color: #ff5b6b; border-color: #ff5b6b; }
+  .addweb { display: grid; grid-template-columns: 1.4fr 1fr 1.4fr .9fr auto; gap: 6px; margin-top: 6px; }
+  .addweb input, .addweb select { min-width: 0; background: #020a10; border: 1px solid var(--line); color: #fff;
+    border-radius: 4px; padding: 5px 6px; font: inherit; font-size: 12px; user-select: text; }
+  .addweb button:hover { color: var(--c); border-color: var(--c); }
+  .note2 { font-size: 11.5px; color: var(--dim); }
+
+  /* ---------- one-click fix card (under the reply) ---------- */
+  .fixcard { margin-top: 12px; display: none; flex-wrap: wrap; justify-content: center; align-items: center;
+    gap: 6px; max-width: 92%; }
+  .fixcard.show { display: flex; animation: slide .3s ease-out; }
+  .fixcard .lbl { font-size: 12.5px; color: var(--dim); }
+  .fixcard .lbl.ok { color: #7dffb2; }
+  .fixcard button { border: 1px solid var(--line); background: rgba(0,229,255,.06); color: var(--text);
+    border-radius: 4px; font: inherit; font-size: 13px; padding: 4px 12px; cursor: pointer; }
+  .fixcard button:hover { border-color: var(--c); color: #fff; background: rgba(0,229,255,.16); }
+  .fixcard button.dim { color: var(--dim); }
+  .fixcard button.busy { opacity: .5; pointer-events: none; }
+
+  /* ---------- teach dialog ---------- */
+  .modal { position: fixed; inset: 0; background: rgba(2,6,10,.72); display: none; z-index: 10;
+    align-items: center; justify-content: center; }
+  .modal.show { display: flex; }
+  .dlg { width: 460px; max-height: 86vh; display: flex; flex-direction: column; gap: 10px;
+    background: #071520; border: 1px solid var(--c); border-radius: 8px; padding: 16px 18px;
+    box-shadow: 0 0 30px rgba(0,229,255,.18); }
+  .dlg h4 { color: var(--c); letter-spacing: .15em; font-size: 13px; }
+  .dlg .sub { color: var(--dim); font-size: 12px; }
+  .dlg label { font-size: 12px; color: var(--dim); }
+  .dlg input { width: 100%; background: #020a10; border: 1px solid var(--line); color: #fff; border-radius: 4px;
+    padding: 7px 9px; font: inherit; font-size: 14px; user-select: text; }
+  .dlg input:focus { outline: none; border-color: var(--c); }
+  .tlist { list-style: none; overflow-y: auto; height: 240px; border: 1px solid var(--line); border-radius: 4px; }
+  .tlist li { padding: 6px 10px; font-size: 13px; cursor: pointer; }
+  .tlist li:hover { background: rgba(0,229,255,.08); }
+  .tlist li.sel { background: rgba(0,229,255,.18); color: #fff; }
+  .dlg .row2 { display: flex; gap: 8px; justify-content: flex-end; }
+  .dlg .row2 .btn { width: auto; padding: 0 16px; height: 30px; }
+  .dlg .btn.ok { color: var(--c); border-color: var(--c); }
+  /* ---------- model download (first use) ---------- */
+  .dlbar { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 12; display: none;
+    background: #071520; border: 1px solid var(--c); border-radius: 6px; padding: 9px 16px; min-width: 380px;
+    box-shadow: 0 0 18px rgba(0,229,255,.25); font-size: 13px; color: var(--text); }
+  .dlbar.show { display: block; }
+  .dlbar .bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 7px; overflow: hidden; }
+  .dlbar .bar i { display: block; height: 100%; width: 0; background: var(--c); box-shadow: 0 0 8px var(--c);
+    transition: width .8s; }
+  /* ---------- first-start setup ---------- */
+  .dlg.setup { width: 600px; min-height: 430px; }
+  .steps { display: flex; gap: 6px; margin-bottom: 4px; }
+  .steps i { flex: 1; height: 3px; border-radius: 2px; background: var(--line); }
+  .steps i.on { background: var(--c); box-shadow: 0 0 8px var(--c); }
+  .page { display: none; flex-direction: column; gap: 10px; flex: 1; }
+  .page.on { display: flex; }
+  .page h2 { font-size: 20px; font-weight: 600; color: #fff; letter-spacing: .02em; }
+  .page p { font-size: 13.5px; line-height: 1.6; color: var(--text); }
+  .page .big { font-size: 34px; color: var(--c); text-shadow: 0 0 16px var(--c); font-weight: 300; }
+  .tries { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .tries li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 4px;
+    padding: 7px 10px; font-size: 13.5px; }
+  .tries li .t { flex: 1; color: #fff; }
+  .tries li.ok { border-color: rgba(80,255,170,.5); }
+  .tries li.ok b { color: #50ffaa; } .tries li.no b { color: #ffb84d; }
+  .tries button, .linkbtn { border: 1px solid var(--line); background: none; color: var(--c); border-radius: 4px;
+    padding: 3px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+  .tries button:hover { border-color: var(--c); }
+  .linkbtn { border: none; color: var(--dim); padding: 0; } .linkbtn:hover { color: var(--text); }
+  .kbd { display: inline-block; border: 1px solid var(--c); border-radius: 4px; padding: 0 7px; color: var(--c); }
+  .chromerow { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+  .chromerow b { color: var(--c); font-weight: 600; }
+  .chromerow input { font-size: 13px; padding: 5px 8px; }
+  /* ---------- live log page ---------- */
+  .dlg.logdlg { width: min(1100px, 92vw); height: 86vh; }
+  .logbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .logbar .chip { border: 1px solid var(--line); background: none; color: var(--dim); border-radius: 12px;
+    padding: 3px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+  .logbar .chip:hover { color: var(--text); border-color: var(--c); }
+  .logbar .chip.on { color: var(--c); border-color: var(--c); background: rgba(0,229,255,.08); }
+  .logbar input { width: 220px; background: #020a10; border: 1px solid var(--line); color: #fff; border-radius: 4px;
+    padding: 4px 8px; font: inherit; font-size: 12px; user-select: text; }
+  .logbar input:focus { outline: none; border-color: var(--c); }
+  .logbar .grow { flex: 1; }
+  .logbar .live { font-size: 11px; color: var(--dim); letter-spacing: .08em; }
+  .logbar .live::before { content: "●"; margin-right: 5px; color: #3ddc84; }
+  .logbar .live.paused::before { color: #ffb347; }
+  .loglist { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; background: #020a10;
+    font-family: Consolas, "Leelawadee UI", monospace; font-size: 12.5px; line-height: 1.55; padding: 4px 0;
+    user-select: text; }
+  .loglist .ln { display: grid; grid-template-columns: 64px 62px 1fr; gap: 8px; padding: 0 10px;
+    white-space: pre-wrap; word-break: break-word; }
+  .loglist .ln:hover { background: rgba(0,229,255,.05); }
+  .loglist .ln .t { color: var(--dim); }
+  .loglist .ln .k { font-size: 11px; letter-spacing: .04em; }
+  .loglist .ln.k-heard .k, .loglist .ln.k-heard .m { color: #7fe7ff; }
+  .loglist .ln.k-say .k { color: #9fe8b0; }
+  .loglist .ln.k-cmd .k { color: #c6a6ff; }
+  .loglist .ln.k-miss .m { color: #ffcf7a; }
+  .loglist .ln.k-warn .k, .loglist .ln.k-warn .m { color: #ffb347; }
+  .loglist .ln.k-err .k, .loglist .ln.k-err .m { color: #ff6b7a; }
+  .loglist .ln.k-sys .m { color: #8aa5b3; }
+  .loglist .day { color: var(--c); font-size: 11px; letter-spacing: .12em; padding: 6px 10px 2px; opacity: .7; }
+  .loglist .empty { color: var(--dim); padding: 14px; text-align: center; font-family: inherit; }
+  .logcount { font-size: 11px; color: var(--dim); }
+  /* ---------- "สแกนเครื่อง" page ---------- */
+  .dlg.scandlg { width: min(1000px, 92vw); height: 86vh; }
+  .scanhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .scanhead .when { font-size: 12px; color: var(--dim); }
+  .scanstats { display: flex; gap: 8px; flex-wrap: wrap; }
+  .scanstats .st { border: 1px solid var(--line); border-radius: 6px; padding: 6px 14px; min-width: 96px; }
+  .scanstats .st b { display: block; font-size: 20px; color: #fff; font-weight: 600; }
+  .scanstats .st span { font-size: 11.5px; color: var(--dim); }
+  .scanstats .st.add b { color: #7dffb2; } .scanstats .st.rem b { color: #ff6b7a; } .scanstats .st.upd b { color: #ffcf7a; }
+  .scanbody { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+  .scanbody::-webkit-scrollbar { width: 4px; } .scanbody::-webkit-scrollbar-thumb { background: var(--line); }
+  .chg { border: 1px solid var(--line); border-radius: 4px; margin-bottom: 4px; }
+  .chg .ci { display: grid; grid-template-columns: 74px 1fr auto; gap: 10px; padding: 4px 10px; font-size: 13px; align-items: center; }
+  .chg .ci:nth-child(odd) { background: rgba(255,255,255,.02); }
+  .chg .tag { font-size: 11px; letter-spacing: .04em; }
+  .chg .ci.add .tag { color: #7dffb2; } .chg .ci.rem .tag { color: #ff6b7a; } .chg .ci.rem .n { text-decoration: line-through; color: var(--dim); }
+  .chg .ci.upd .tag { color: #ffcf7a; }
+  .chg .ci .v { font-size: 11.5px; color: var(--dim); white-space: nowrap; }
+  .chg .none, .plist .none { padding: 10px; font-size: 12.5px; color: var(--dim); text-align: center; }
+  .plist { border: 1px solid var(--line); border-radius: 4px; }
+  .plist .pi { display: grid; grid-template-columns: 1fr 150px 170px 90px 64px; gap: 10px; padding: 3px 10px;
+    font-size: 12.5px; align-items: center; }
+  .plist .pi:nth-child(odd) { background: rgba(255,255,255,.02); }
+  .plist .pi.hd { color: var(--c); font-size: 11px; letter-spacing: .08em; background: rgba(0,229,255,.05); }
+  .plist .pi span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plist .pi .d { color: var(--dim); font-size: 11.5px; }
+  .plist .pi .kd { font-size: 11px; color: var(--dim); }
+  .plist .pi .kd.game { color: #c6a6ff; } .plist .pi .kd.app { color: #7fe7ff; }
+  .plist .pi.new .nm { color: #7dffb2; }
+  .scanhist { font-size: 12px; color: var(--dim); line-height: 1.8; }
+  .scanhist b { color: var(--text); font-weight: 600; }
+  .scanbusy { font-size: 12px; color: var(--c); display: none; }
+  .scanbusy.on { display: inline; animation: blink 1s infinite alternate; }
+  @keyframes blink { from { opacity: 1; } to { opacity: .35; } }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #071520;
+    border: 1px solid var(--c); color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 13px;
+    opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 11; }
+  .toast.show { opacity: 1; }
+
+  .hint { font-size: 11.5px; color: var(--dim); line-height: 1.9; margin-top: 18px; }
+  .hint b { color: var(--text); font-weight: 600; }
+
+  /* ---------- widget layout: only the ring, transparent ---------- */
+  html.widget, body.widget { background: transparent; }
+  body.widget::before, body.widget .main, body.widget .bar { display: none; }
+  .wbox { display: none; }
+  body.widget .wbox { display: block; position: absolute; inset: 0; }
+  body.widget #orb { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 100vmin; height: 100vmin; max-width: none; }
+  /* ---------- opening animation (ui.py sends "intro") ---------- */
+  @keyframes inBar   { from { opacity: 0; transform: translateY(-16px); } }
+  @keyframes inLeft  { from { opacity: 0; transform: translateX(-40px); } }
+  @keyframes inRight { from { opacity: 0; transform: translateX(40px); } }
+  @keyframes inMid   { from { opacity: 0; transform: scale(.92); } }
+  body.intro .bar { animation: inBar .45s .15s ease-out backwards; }
+  body.intro .main > .panel:first-child { animation: inLeft .5s .25s cubic-bezier(.2,.8,.2,1) backwards; }
+  body.intro .main > .center { animation: inMid .5s .1s ease-out backwards; }
+  body.intro .main > .panel:last-child { animation: inRight .5s .35s cubic-bezier(.2,.8,.2,1) backwards; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div class="brand"><span class="nm-d" id="brandName"></span><small>VOICE ASSISTANT</small></div>
+    <div class="sp"></div>
+    <button class="btn wbtn" id="gameBtn" title="โหมดเกม: ใช้โมเดลเล็กบน CPU (ไม่ใช้ VRAM) เกมได้การ์ดจอเต็มที่"
+            onclick="toggleGame()">🎮 โหมดเกม: <span id="gameState">ปิด</span></button>
+    <button class="btn wbtn" title="คำสั่งทั้งหมด (หรือพูดว่า “ทำอะไรได้บ้าง”)" onclick="openHelp()">? คำสั่ง</button>
+    <button class="btn wbtn" title="ประวัติการทำงานทั้งหมดแบบเรียลไทม์ (assistant.log)" onclick="openLog()">📜 Log</button>
+    <button class="btn wbtn" title="สแกนเครื่อง: ดูโปรแกรมทั้งหมด และโปรแกรมที่เพิ่มมา / หายไปจากการสแกนครั้งก่อน (หรือพูดว่า “สแกนเครื่อง”)"
+            onclick="openScan(true)">🔍 สแกนเครื่อง</button>
+    <button class="btn wbtn" title="ตั้งค่า" onclick="openSettings()">⚙ ตั้งค่า</button>
+    <button class="btn wbtn" id="shortBtn" title="ตอบสั้น: คำสั่งที่เห็นผลบนจอ (เปิด/ปิดโปรแกรม ย่อหน้าต่าง…) ได้ยินแค่เสียงติ๊ง — พูดว่า “ตอบสั้น” / “ตอบเต็ม” ก็ได้"
+            onclick="toggleShort()">🔔 ตอบ: <span id="shortState">สั้น</span></button>
+    <button class="btn wbtn" id="widgetBtn" title="เปิด/ปิดวิดเจ็ตวงกลม (แสดงเฉพาะตอนเรียกใช้)"
+            onclick="toggleWidget()">◉ วิดเจ็ต: <span id="widgetState">ปิด</span></button>
+    <button class="btn" title="ซ่อนหน้าต่าง (เปิดวิดเจ็ตให้ — เรียกกลับด้วย &quot;แสดงหน้าต่าง&quot; หรือไอคอนถาดระบบ)" onclick="api('hide')">—</button>
+    <button class="btn x" data-tip="ปิดหน้าต่าง ({d} ยังทำงานต่อ + เปิดวิดเจ็ต) — ปิด {d} ทั้งหมดที่ไอคอนถาดระบบ" onclick="api('hide')">✕</button>
+  </div>
+
+  <!-- full mode -->
+  <div class="main">
+    <div class="panel">
+      <h3>SYSTEM</h3>
+      <div class="clock" id="clock">--:--</div>
+      <div class="date" id="date"></div>
+      <div class="stat"><div class="row"><span>CPU</span><b id="cpuV">–</b></div><div class="meter"><i id="cpuM"></i></div></div>
+      <div class="stat"><div class="row"><span>RAM</span><b id="ramV">–</b></div><div class="meter"><i id="ramM"></i></div></div>
+      <div class="stat"><div class="row"><span>แบตเตอรี่</span><b id="batV">–</b></div><div class="meter"><i id="batM"></i></div></div>
+      <div class="hint">
+        พูด: กด <b>Ctrl+Space ค้างไว้</b> แล้วพูด ปล่อยเมื่อพูดจบ<br>
+        ดูคำสั่งทั้งหมด: ปุ่ม <b>? คำสั่ง</b> หรือพูด <b>ทำอะไรได้บ้าง</b>
+      </div>
+      <h3 class="favh">ใช้บ่อย</h3>
+      <div class="favs" id="favs"><span class="none">คำสั่งที่ใช้บ่อยจะขึ้นที่นี่ — กดเพื่อสั่งได้เลย</span></div>
+      <input class="typecmd" id="typecmd" placeholder="พิมพ์คำสั่ง แล้วกด Enter" autocomplete="off">
+    </div>
+    <div class="center">
+      <canvas id="orb"></canvas>
+      <div class="state" id="state">standby</div>
+      <div class="heard" id="heard"></div>
+      <div class="reply" id="reply">กด Ctrl+Space ค้างไว้แล้วพูดคำสั่ง</div>
+      <div class="fixcard" id="fixcard"></div>
+    </div>
+    <div class="panel">
+      <h3>LOG</h3>
+      <ul class="hist" id="hist"></ul>
+    </div>
+  </div>
+
+  <!-- widget mode (reuses orb/state/heard/reply via JS move) -->
+  <div class="wbox" id="wbox"></div>
+
+  <!-- teach a new word -->
+  <div class="modal" id="teach">
+    <div class="dlg">
+      <h4>สอนคำใหม่</h4>
+      <div class="sub" id="tHeard"></div>
+      <label>คำที่พูด (แก้ได้)</label>
+      <input id="tPhrase">
+      <label>หมายถึงคำสั่ง / โปรแกรม / เว็บไซต์</label>
+      <input id="tSearch" placeholder="พิมพ์ค้นหา เช่น หน้าต่าง, รีสตาร์ท, steam, youtube">
+      <ul class="tlist" id="tList"></ul>
+      <div class="row2">
+        <button class="btn" onclick="closeTeach()">ยกเลิก</button>
+        <button class="btn ok" onclick="saveTeach()">บันทึก</button>
+      </div>
+    </div>
+  </div>
+  <!-- first start: config "setup_done": false -->
+  <div class="modal" id="setup">
+    <div class="dlg setup">
+      <div class="steps"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="page" data-p="0">
+        <h4>ยินดีต้อนรับ</h4>
+        <h2>ผู้ช่วยสั่งงานด้วยเสียง</h2>
+        <p>ตั้งค่าครั้งแรกใช้เวลาประมาณ 1 นาที ระหว่างนี้กำลังดูว่าในเครื่องมีโปรแกรมอะไรบ้าง เพื่อให้เปิดด้วยเสียงได้</p>
+        <div class="big" id="su_scan">…</div>
+        <div class="note2" id="su_scan_note">กำลังสแกนโปรแกรมในเครื่อง</div>
+      </div>
+      <div class="page" data-p="1">
+        <h4>ตั้งชื่อ</h4>
+        <h2>อยากเรียกผู้ช่วยว่าอะไร</h2>
+        <p>ชื่อนี้แสดงที่มุมซ้ายบน และใช้ในคำสั่ง เช่น “รีสตาร์ท<span class="su_sp">…</span>”</p>
+        <label>ชื่อบนจอ</label>
+        <input id="su_name" maxlength="24" placeholder="เช่น JARVIS, ฟ้าใส, น้องเมฆ">
+        <label>คำอ่านภาษาไทย <span class="note2">— ใส่เมื่อชื่อบนจอเป็นภาษาอังกฤษ เช่น JARVIS = จาร์วิส</span></label>
+        <input id="su_spoken" maxlength="24" placeholder="(ไม่ใส่ = ใช้ชื่อบนจอ)">
+        <div class="note2">เลือกชื่อ 2 พยางค์ขึ้นไป ไม่ซ้ำกับชื่อโปรแกรมหรือคำทั่วไป จะฟังได้แม่นกว่า</div>
+      </div>
+      <div class="page" data-p="2">
+        <h4>ลองเรียกชื่อ</h4>
+        <h2>กด <span class="kbd su_key">Ctrl Space</span> ค้างไว้ แล้วพูดว่า “<span class="su_sp">…</span>”</h2>
+        <p>ลอง 2–3 ครั้ง ถ้าระบบได้ยินเป็นคำอื่น กด “ใช้คำนี้ด้วย” แล้วคราวหน้าจะเข้าใจ</p>
+        <ul class="tries" id="su_tries"></ul>
+        <div class="note2" id="su_try_note">รอฟังอยู่…</div>
+      </div>
+      <div class="page" data-p="3">
+        <h4>ไมโครโฟน / Chrome</h4>
+        <label>ไมโครโฟน</label>
+        <select id="su_mic" class="typecmd" style="padding:6px"></select>
+        <div class="sec" style="margin-top:8px">โปรไฟล์ Chrome</div>
+        <div class="note2" id="su_chrome_note">ตั้งชื่อเรียกให้โปรไฟล์ที่อยากใช้ เช่น “งาน”, “ส่วนตัว” แล้วพูดว่า “เปิดยูทูบ ในงาน” ได้ · เว้นว่าง = ไม่ใช้</div>
+        <div id="su_chrome" style="display:flex;flex-direction:column;gap:6px"></div>
+        <div><button class="linkbtn" id="su_addchrome" style="color:var(--c)" onclick="setupAddChrome()">+ เพิ่ม Chrome</button>
+          <span class="note2">— สร้างโปรไฟล์ Chrome ใหม่ (เปิดหน้าต่าง Chrome ให้ล็อกอิน)</span></div>
+      </div>
+      <div class="page" data-p="4">
+        <h4>เสร็จแล้ว</h4>
+        <h2>พร้อมใช้งาน</h2>
+        <p>กด <span class="kbd su_key">Ctrl Space</span> ค้างไว้แล้วพูดคำสั่ง ปล่อยเมื่อพูดจบ ลองพูดว่า:</p>
+        <p><b>เปิดโครม</b> · <b>เสียง 50</b> · <b>จับเวลา 5 นาที</b> · <b>ทำอะไรได้บ้าง</b></p>
+        <p class="note2">ถ้าฟังผิด กดคำนั้นในหน้า Log เพื่อสอน · เปลี่ยนชื่อหรือไมค์ได้ที่ ⚙ ตั้งค่า</p>
+      </div>
+      <div class="row2" style="align-items:center">
+        <button class="linkbtn" id="su_later" onclick="setupLater()">ทำทีหลัง</button>
+        <span style="flex:1"></span>
+        <button class="btn" id="su_back" onclick="setupGo(-1)">ย้อนกลับ</button>
+        <button class="btn ok" id="su_next" onclick="setupGo(1)">ถัดไป</button>
+      </div>
+    </div>
+  </div>
+  <!-- all commands -->
+  <div class="modal" id="help">
+    <div class="dlg wide">
+      <h4>คำสั่งที่ใช้ได้</h4>
+      <div class="sub">กด Ctrl+Space ค้างไว้แล้วพูด · ต่อหลายคำสั่งด้วย “แล้ว” เช่น “เปิดโครมแล้วเปิดยูทูบ”</div>
+      <div class="scroll" style="max-height:62vh"><div class="helpgrid">
+        <div><h5>โปรแกรม / เว็บ</h5><p><b>เปิด…</b> / <b>ปิด…</b> เช่น เปิดสตีม, ปิดดิสคอร์ด<br>
+          <b>ไป… / เข้า…</b> เช่น ไปคลาสรูม<br><b>เปิดยูทูบ ในฟิล์ม</b> (เลือกโปรไฟล์ Chrome)<br>
+          <b>สลับไป…</b> เช่น สลับไปโครม<br><b>ปิดอันนี้</b> · <b>ปิดอันเมื่อกี้</b><br><b>ค้นหา…</b> · <b>ค้นหา… ในยูทูบ</b></p></div>
+        <div><h5>หน้าต่าง</h5><p><b>ย่อ / ขยาย / คืนขนาด หน้าต่าง</b><br><b>ชิดซ้าย</b> · <b>ชิดขวา</b><br>
+          <b>ย่อทั้งหมด</b> · <b>คืนทั้งหมด</b><br><b>ซ่อนหน้าต่าง</b> / <b>แสดงหน้าต่าง</b> (หน้านี้)<br><b>แคปหน้าจอ</b></p></div>
+        <div><h5>เสียง / จอ / เพลง</h5><p><b>เสียง 50</b> · <b>เพิ่มเสียง</b> · <b>ลดเสียง</b> · <b>ปิดเสียง</b><br>
+          <b>ความสว่าง 70</b> · <b>ปิดจอ</b><br><b>เปิดเพลง</b> (เล่น/หยุด) · <b>เปิดเพลง ชื่อเพลง</b><br><b>ข้ามเพลง</b> · <b>ย้อนเพลง</b></p></div>
+        <div><h5>เวลา / เตือน</h5><p><b>กี่โมงแล้ว</b> · <b>วันนี้วันอะไร</b> · <b>แบตเหลือเท่าไร</b><br>
+          <b>จับเวลา 5 นาที</b><br><b>เตือนอีก 10 นาทีว่ากินข้าว</b><br><b>เหลือเวลาอีกกี่นาที</b> · <b>ยกเลิกเตือน</b></p></div>
+        <div><h5>โหมด</h5><p><b>โหมดเกม</b> / <b>ปิดโหมดเกม</b> (โมเดลเล็กบน CPU)<br><b>โหมดเรียน</b><br>
+          <b>ตอบสั้น</b> / <b>ตอบเต็ม</b></p></div>
+        <div><h5>เครื่อง / <span class="nm-d">ผู้ช่วย</span></h5><p><b>ล็อกเครื่อง</b> · <b>สลีป</b> · <b>ปิดเครื่อง</b> · <b>รีสตาร์ท</b> (ต้องยืนยัน)<br>
+          <b>ยกเลิกปิดเครื่อง</b><br><b>รีสตาร์ท<span class="nm-s">ผู้ช่วย</span></b> · <b>ปิด<span class="nm-s">ผู้ช่วย</span></b><br><b>ตั้งค่าไวไฟ</b> · <b>บลูทูธ</b><br>
+          <b>สแกนเครื่อง</b> (โปรแกรมที่เพิ่มมา / หายไป)</p></div>
+      </div></div>
+      <div class="row2"><button class="btn ok" onclick="closeModal('help')">ปิด</button></div>
+    </div>
+  </div>
+
+  <!-- settings -->
+  <div class="modal" id="settings">
+    <div class="dlg wide">
+      <h4>ตั้งค่า</h4>
+      <div class="scroll" style="max-height:70vh">
+        <div class="set">
+          <span class="k">การตอบ</span>
+          <select id="s_reply_style"><option value="short">ตอบสั้น (เสียงติ๊งเมื่อเห็นผลบนจอ)</option><option value="full">ตอบเต็ม (พูดทุกครั้ง)</option></select>
+          <span class="k">ชื่อผู้ช่วย (บนจอ)</span>
+          <span><input type="text" id="s_assistant_name" maxlength="24" style="width:180px"> <span class="note2">แสดงมุมซ้ายบน เช่น JARVIS, ฟ้าใส</span></span>
+          <span class="k">คำอ่านภาษาไทย</span>
+          <span><input type="text" id="s_assistant_spoken" maxlength="24" style="width:180px" placeholder="(ไม่ใส่ = ใช้ชื่อบนจอ)"> <span class="note2">ใช้ในคำสั่ง เช่น “รีสตาร์ท<span class="nm-s">ผู้ช่วย</span>” · ใส่เมื่อชื่อบนจอเป็นภาษาอังกฤษ</span></span>
+          <span class="k">กล่องข้อความข้าง orb</span>
+          <label><input type="checkbox" id="s_bubble_enabled"> <span class="note2">แสดงคำที่ได้ยิน + ปุ่มแก้คำ เมื่อหน้านี้ซ่อนอยู่</span></label>
+          <span class="k">ไมโครโฟน</span>
+          <select id="s_mic_device"></select>
+          <span class="k">ปลดโมเดลเมื่อว่าง (นาที)</span>
+          <span><input type="number" id="s_idle_unload_minutes" min="0" max="240" style="width:80px"> <span class="note2">คืน VRAM/RAM · 0 = ไม่ปลด</span></span>
+          <span class="k">ขนาด orb</span>
+          <span><input type="number" id="s_widget_size" min="48" max="260" style="width:80px"> <span class="note2">มีผลหลังรีสตาร์ท<span class="nm-s">ผู้ช่วย</span></span></span>
+          <span class="k">ปุ่มกดเพื่อพูด</span>
+          <span><input type="text" id="s_hotkey" style="width:140px"> <span class="note2">เช่น ctrl+space, ctrl+alt+space · หลังรีสตาร์ท</span></span>
+        </div>
+        <div class="sec">ชื่อเรียกโปรแกรม (คำที่สอน + aliases.json)</div>
+        <div class="rows" id="s_taught"></div>
+        <div class="sec">เว็บไซต์</div>
+        <div class="rows" id="s_webs"></div>
+        <div class="addweb">
+          <input id="w_url" placeholder="https://…"><input id="w_label" placeholder="ชื่อแสดง">
+          <input id="w_names" placeholder="ชื่อที่พูด (คั่นด้วย ,)"><select id="w_prof"></select>
+          <button onclick="addWeb()">เพิ่ม</button>
+        </div>
+      </div>
+      <div class="row2">
+        <button class="btn" onclick="api('restart_ghost')" title="ใช้ค่าที่ต้องรีสตาร์ท">รีสตาร์ท<span class="nm-s">ผู้ช่วย</span></button>
+        <button class="btn ok" onclick="closeModal('settings')">ปิด</button>
+      </div>
+    </div>
+  </div>
+  <!-- live log -->
+  <div class="modal" id="logview" onclick="if (event.target === this) closeLog()">
+    <div class="dlg logdlg">
+      <h4>LOG · ประวัติการทำงาน</h4>
+      <div class="logbar">
+        <button class="chip on" data-f="all" onclick="setLogFilter(this)">ทั้งหมด</button>
+        <button class="chip" data-f="talk" onclick="setLogFilter(this)">ได้ยิน / ตอบ</button>
+        <button class="chip" data-f="miss" onclick="setLogFilter(this)">ไม่เข้าใจ</button>
+        <button class="chip" data-f="warn" onclick="setLogFilter(this)">คำเตือน / ผิดพลาด</button>
+        <input id="logq" placeholder="ค้นหา…" oninput="renderLog()">
+        <span class="grow"></span>
+        <span class="live" id="logLive">LIVE</span>
+      </div>
+      <div class="loglist" id="loglist"></div>
+      <div class="row2" style="align-items:center">
+        <span class="logcount" id="logCount"></span><span class="grow" style="flex:1"></span>
+        <button class="btn" onclick="toggleLogPause()" id="logPauseBtn">หยุดเลื่อน</button>
+        <button class="btn" onclick="copyLog()">คัดลอก</button>
+        <button class="btn" onclick="api('open_log_file')" title="เปิด assistant.log (ประวัติเก่ากว่านี้)">เปิดไฟล์</button>
+        <button class="btn ok" onclick="closeLog()">ปิด</button>
+      </div>
+    </div>
+  </div>
+  <!-- scan: installed programs -->
+  <div class="modal" id="scanview" onclick="if (event.target === this) closeModal('scanview')">
+    <div class="dlg scandlg">
+      <div class="scanhead"><h4>สแกนเครื่อง · โปรแกรมที่ติดตั้ง</h4>
+        <span class="when" id="scanWhen"></span><span class="scanbusy" id="scanBusy">กำลังสแกน…</span></div>
+      <div class="scanstats" id="scanStats"></div>
+      <div class="scanbody">
+        <div class="sec">เปลี่ยนไปจากการสแกนครั้งก่อน</div>
+        <div class="chg" id="scanChg"></div>
+        <div class="sec">โปรแกรมทั้งหมด</div>
+        <div class="logbar" style="margin-bottom:6px">
+          <button class="chip on" data-k="main" onclick="setScanKind(this)">แอป + เกม</button>
+          <button class="chip" data-k="app" onclick="setScanKind(this)">แอป</button>
+          <button class="chip" data-k="game" onclick="setScanKind(this)">เกม</button>
+          <button class="chip" data-k="system" onclick="setScanKind(this)">ระบบ / ไดรเวอร์</button>
+          <button class="chip" data-k="all" onclick="setScanKind(this)">ทั้งหมด</button>
+          <input id="scanq" placeholder="ค้นหาชื่อ / ผู้ผลิต…" oninput="renderScanList()">
+          <span class="grow"></span><span class="logcount" id="scanCount"></span>
+        </div>
+        <div class="plist" id="scanList"></div>
+        <div class="sec">ประวัติการเปลี่ยนแปลง</div>
+        <div class="scanhist" id="scanHist"></div>
+      </div>
+      <div class="row2">
+        <button class="btn" id="scanAgain" onclick="startScan()">สแกนอีกครั้ง</button>
+        <button class="btn ok" onclick="closeModal('scanview')">ปิด</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <div class="dlbar" id="dlbar"><span id="dltext"></span><div class="bar"><i id="dlfill"></i></div></div>
+
+<script>
+const mode = location.hash === "#widget" ? "widget" : "full";   // set by ui.py (query strings break file:// URLs)
+if (mode === "widget") {
+  document.documentElement.classList.add("widget");
+  document.body.classList.add("widget");
+  document.getElementById("wbox").appendChild(document.getElementById("orb"));
+}
+
+function api(name, ...args) { if (window.pywebview) return window.pywebview.api[name](...args); }
+
+/* ---------- widget on/off button ---------- */
+function showWidgetBtn(on) {
+  document.getElementById("widgetBtn").classList.toggle("on", !!on);
+  document.getElementById("widgetState").textContent = on ? "เปิด" : "ปิด";
+}
+function toggleWidget() { const p = api("toggle_widget"); if (p) p.then(showWidgetBtn); }
+
+/* ---------- game mode button ---------- */
+function showGameBtn(on) {
+  const b = document.getElementById("gameBtn");
+  b.classList.remove("busy"); b.classList.toggle("on", !!on);
+  document.getElementById("gameState").textContent = on ? "เปิด" : "ปิด";
+}
+function toggleGame() {
+  const b = document.getElementById("gameBtn");
+  b.classList.add("busy"); document.getElementById("gameState").textContent = "กำลังสลับ…";
+  api("toggle_game");
+}
+/* ---------- reply style button ---------- */
+function showShortBtn(on) {
+  document.getElementById("shortBtn").classList.toggle("on", !!on);
+  document.getElementById("shortState").textContent = on ? "สั้น" : "เต็ม";
+}
+function toggleShort() { const p = api("toggle_short"); if (p) p.then(showShortBtn); }
+window.addEventListener("pywebviewready", () => {
+  api("get_widget").then(showWidgetBtn);
+  api("get_game").then(showGameBtn);
+  api("get_short").then(showShortBtn);
+  api("get_favorites").then(showFavs);
+  api("get_name").then(setName);
+  checkSetup();
+});
+/* ---------- first start: scan -> name -> say the name -> mic + Chrome -> done ---------- */
+let suStep = 0, suInfo = null, suScanned = false, suOpen = false;
+function checkSetup(tries = 0) {
+  const p = api("setup_needed"); if (!p) return;
+  p.then(need => {
+    if (need === null && tries < 30) { setTimeout(() => checkSetup(tries + 1), 1000); return; }   /* engine still loading */
+    if (need) openSetup();
+  });
+}
+function openSetup() {
+  api("setup_info").then(info => {
+    if (!info) return;
+    suInfo = info; suOpen = true; suStep = 0; suScanned = false;
+    const $ = id => document.getElementById(id);
+    $("su_name").value = info.name_set ? info.name : ""; $("su_spoken").value = info.name_set ? info.spoken : "";
+    document.querySelectorAll(".su_key").forEach(x => x.textContent = info.hotkey);
+    const mic = $("su_mic"); mic.innerHTML = "";
+    mic.add(new Option("ค่าเริ่มต้นของ Windows (ตามที่เสียบอยู่)", "default"));
+    for (const m of info.mics) mic.add(new Option(m.name, m.id));
+    mic.value = info.mic == null ? "default" : String(info.mic);
+    const box = $("su_chrome"); box.innerHTML = "";
+    if (!info.chrome.length) $("su_chrome_note").textContent = "ไม่พบ Chrome ในเครื่อง — เว็บจะเปิดในเบราว์เซอร์ปกติ";
+    $("su_addchrome").parentNode.style.display = info.chrome.length ? "" : "none";
+    for (const c of info.chrome) addChromeRow(c.dir, (info.profiles[c.dir] || []).join(", "));
+    $("su_tries").innerHTML = "";
+    $("setup").classList.add("show");
+    setupShow();
+    api("setup_scan");
+  });
+}
+function setupShow() {
+  document.querySelectorAll("#setup .page").forEach(p => p.classList.toggle("on", +p.dataset.p === suStep));
+  document.querySelectorAll("#setup .steps i").forEach((x, i) => x.classList.toggle("on", i <= suStep));
+  document.getElementById("su_back").style.visibility = suStep > 0 && suStep < 4 ? "visible" : "hidden";
+  document.getElementById("su_later").style.visibility = suStep < 4 ? "visible" : "hidden";
+  const next = document.getElementById("su_next");
+  next.textContent = suStep === 4 ? "เริ่มใช้งาน" : suStep === 2 ? "ถัดไป (ข้ามได้)" : "ถัดไป";
+  next.disabled = suStep === 0 && !suScanned; next.style.opacity = next.disabled ? .4 : 1;
+  api("setup_listen", suStep === 2);            /* while on the "say the name" page, speech is not run */
+  if (suStep === 1) setTimeout(() => document.getElementById("su_name").focus(), 50);
+}
+async function setupGo(d) {
+  const $ = id => document.getElementById(id);
+  if (d > 0 && suStep === 1) {                   /* save the name before moving on */
+    const msg = await api("setup_name", $("su_name").value.trim(), $("su_spoken").value.trim());
+    if (!msg || !msg.startsWith("บันทึกแล้ว")) { toast(msg || "ยังโหลดไม่เสร็จ"); return; }
+    const n = await api("get_name"); setName(n);
+    document.querySelectorAll(".su_sp").forEach(x => x.textContent = n.spoken);
+    $("su_tries").innerHTML = ""; $("su_try_note").textContent = "รอฟังอยู่…";
+  }
+  if (d > 0 && suStep === 4) {
+    const chrome = {};
+    document.querySelectorAll("#su_chrome input").forEach(i => chrome[i.dataset.dir] = {names: i.value, label: i.dataset.label});
+    const msg = await api("setup_finish", chrome, $("su_mic").value);
+    toast(msg); suOpen = false; $("setup").classList.remove("show"); return;
+  }
+  suStep = Math.max(0, Math.min(4, suStep + d)); setupShow();
+}
+for (const id of ["su_name", "su_spoken"])
+  document.getElementById(id).addEventListener("keydown", e => { if (e.key === "Enter") setupGo(1); });
+/* Chrome profiles are shown as Chrome1, Chrome2 ... (not their account names); "เปิดดู" shows which is which */
+function addChromeRow(dir, names) {
+  const box = document.getElementById("su_chrome");
+  const row = document.createElement("div"); row.className = "chromerow";
+  const k = document.createElement("b"); k.textContent = "Chrome" + (box.children.length + 1);
+  const inp = document.createElement("input"); inp.dataset.dir = dir; inp.dataset.label = k.textContent;
+  inp.placeholder = "ชื่อเรียก เช่น งาน, ส่วนตัว (คั่นด้วย ,)"; inp.value = names || "";
+  const open = document.createElement("button"); open.className = "linkbtn"; open.textContent = "เปิดดู";
+  open.onclick = () => api("setup_open_chrome", dir);
+  row.append(k, inp, open); box.appendChild(row);
+  return inp;
+}
+function setupAddChrome() {
+  api("setup_add_chrome").then(dir => { if (dir) { addChromeRow(dir, "").focus(); toast("เปิด Chrome ใหม่แล้ว — ล็อกอินได้เลย"); } });
+}
+function setupLater() {
+  api("setup_listen", false); suOpen = false;
+  document.getElementById("setup").classList.remove("show");
+  toast("จะถามอีกครั้งตอนเปิดครั้งหน้า");
+}
+function setupScanDone(r) {
+  suScanned = true;
+  document.getElementById("su_scan").textContent = (r.items || []).length + " โปรแกรม";
+  document.getElementById("su_scan_note").textContent = "สแกนเสร็จแล้ว — กดถัดไป";
+  if (suStep === 0) setupShow();
+}
+function setupHeard(e) {
+  const li = document.createElement("li"); li.className = e.ok ? "ok" : "no";
+  const t = document.createElement("span"); t.className = "t"; t.textContent = "“" + e.text + "”";
+  const b = document.createElement("b"); b.textContent = e.ok ? "✓ ได้ยินชื่อ" : "✗ ไม่ใช่ชื่อ";
+  li.append(t, b);
+  if (!e.ok && e.word) {
+    const btn = document.createElement("button"); btn.textContent = "ใช้ “" + e.word + "” ด้วย";
+    btn.onclick = () => api("setup_add_variant", e.word).then(m => { toast(m); li.className = "ok"; b.textContent = "✓ จำแล้ว"; btn.remove(); });
+    li.append(btn);
+  }
+  const ul = document.getElementById("su_tries"); ul.appendChild(li);
+  while (ul.children.length > 5) ul.firstChild.remove();
+  document.getElementById("su_try_note").textContent = e.ok ? "ดีเลย ลองอีกครั้ง หรือกดถัดไป" : "ลองพูดใหม่อีกครั้ง หรือกด “ใช้คำนี้ด้วย”";
+}
+
+/* the assistant's name (settings: ชื่อผู้ช่วย): top-left, tooltips, help, settings notes */
+let NAME = {display: "", spoken: ""};
+function setName(n) {
+  if (!n) return;
+  NAME = n;
+  /* a new PC: no name on screen until one is chosen on the first-start page */
+  const shown = n.pending ? "" : n.display;
+  document.title = shown || "Voice Assistant";
+  document.querySelectorAll(".nm-d").forEach(x => x.textContent = shown || "ผู้ช่วย");
+  document.getElementById("brandName").textContent = shown;
+  document.getElementById("brandName").nextElementSibling.style.marginLeft = shown ? "" : "0";
+  document.querySelectorAll(".nm-s").forEach(x => x.textContent = n.spoken);
+  document.querySelectorAll("[data-tip]").forEach(x => x.title = x.dataset.tip.replaceAll("{d}", n.display));
+}
+
+/* ---------- most used commands + typed command ---------- */
+function showFavs(items) {
+  const box = document.getElementById("favs");
+  if (!items || !items.length) return;
+  box.innerHTML = "";
+  for (const t of items) {
+    const b = document.createElement("button"); b.textContent = t; b.title = "สั่ง: " + t;
+    b.onclick = () => api("run_command", t); box.appendChild(b);
+  }
+}
+document.getElementById("typecmd").addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const v = e.target.value.trim(); if (!v) return;
+  api("run_command", v); e.target.value = "";
+});
+
+/* ---------- help / settings dialogs ---------- */
+function closeModal(id) { document.getElementById(id).classList.remove("show"); }
+function openHelp() { document.getElementById("help").classList.add("show"); }
+function row(text, sub, btnText, onClick) {
+  const d = document.createElement("div");
+  const a = document.createElement("span"); a.textContent = text;
+  const b = document.createElement("span"); b.className = "dim"; b.textContent = sub;
+  d.append(a, b);
+  if (btnText) { const x = document.createElement("button"); x.textContent = btnText; x.onclick = onClick; d.appendChild(x); }
+  return d;
+}
+function profName(s, dir) {      /* chrome_profiles: folder -> spoken names */
+  const n = (s.profiles || {})[dir]; return (Array.isArray(n) && n.length ? n[0] : dir) + " (" + dir + ")";
+}
+function setVal(key, value) { api("set_setting", key, value).then(m => { toast(m); if (key === "reply_style") showShortBtn(value === "short"); }); }
+function openSettings() {
+  const p = api("get_settings"); if (!p) return;
+  p.then(s => {
+    if (!s) { toast("ยังโหลดไม่เสร็จ"); return; }
+    const $ = id => document.getElementById(id);
+    $("s_reply_style").value = s.reply_style;
+    $("s_assistant_name").value = s.assistant_name || "";
+    $("s_assistant_spoken").value = s.assistant_spoken || "";
+    $("s_bubble_enabled").checked = s.bubble_enabled !== false;
+    $("s_idle_unload_minutes").value = s.idle_unload_minutes ?? 10;
+    $("s_widget_size").value = s.widget_size ?? 96;
+    $("s_hotkey").value = s.hotkey || "ctrl+space";
+    const mic = $("s_mic_device"); mic.innerHTML = "";
+    mic.add(new Option("ค่าเริ่มต้นของ Windows (ตามที่เสียบอยู่)", "default"));
+    for (const m of s.mics) mic.add(new Option(m.name, m.id));
+    mic.value = s.mic_device == null ? "default" : String(s.mic_device);
+    const taught = $("s_taught"); taught.innerHTML = "";
+    if (!s.taught.length) taught.appendChild(row("ยังไม่มีคำที่สอน", "", null));
+    for (const [w, app] of s.taught)
+      taught.appendChild(row("“" + w + "”", app, "ลืม", ev => api("forget", w).then(m => { toast(m); ev.target.parentNode.remove(); })));
+    const webs = $("s_webs"); webs.innerHTML = "";
+    for (const w of s.websites)
+      webs.appendChild(row(w.label + " — " + w.names.join(", "), w.profile ? profName(s, w.profile) : "ถามโปรไฟล์",
+        "ลบ", ev => api("remove_website", w.url).then(m => { toast(m); ev.target.parentNode.remove(); })));
+    const prof = $("w_prof"); prof.innerHTML = ""; prof.add(new Option("ถามทุกครั้ง", ""));
+    for (const dir of Object.keys(s.profiles || {})) prof.add(new Option(profName(s, dir), dir));
+    $("settings").classList.add("show");
+  });
+}
+function addWeb() {
+  const $ = id => document.getElementById(id);
+  api("add_website", $("w_url").value, $("w_label").value, $("w_names").value, $("w_prof").value || null).then(m => {
+    toast(m); if (m.startsWith("เพิ่ม")) { ["w_url", "w_label", "w_names"].forEach(i => $(i).value = ""); openSettings(); }
+  });
+}
+document.getElementById("s_reply_style").addEventListener("change", e => setVal("reply_style", e.target.value));
+for (const k of ["assistant_name", "assistant_spoken"])
+  document.getElementById("s_" + k).addEventListener("change", e => setVal(k, e.target.value.trim()));
+document.getElementById("s_bubble_enabled").addEventListener("change", e => setVal("bubble_enabled", e.target.checked));
+document.getElementById("s_mic_device").addEventListener("change", e => setVal("mic_device", e.target.value));
+for (const k of ["idle_unload_minutes", "widget_size", "hotkey"])
+  document.getElementById("s_" + k).addEventListener("change", e => setVal(k, e.target.value));
+
+/* ---------- one-click fix: "ไม่พบโปรแกรม X" -> closest programs as buttons ---------- */
+let fixTimer = null;
+function hideFix() { const c = document.getElementById("fixcard"); c.classList.remove("show"); c.innerHTML = ""; }
+function fixBtn(text, title, fn, cls) {
+  const b = document.createElement("button");
+  b.textContent = text; b.title = title || text; if (cls) b.className = cls;
+  b.onclick = () => fn(b); return b;
+}
+function fixLabel(text, ok) {
+  const s = document.createElement("span"); s.className = "lbl" + (ok ? " ok" : ""); s.textContent = text; return s;
+}
+function showFixCard(nodes, sec) {
+  const c = document.getElementById("fixcard"); c.innerHTML = "";
+  nodes.forEach(n => c.appendChild(n)); c.classList.add("show");
+  clearTimeout(fixTimer); fixTimer = setTimeout(hideFix, sec * 1000);
+}
+function showFix(e) {
+  const verb = e.verb === "open" ? "เปิด " : e.verb === "close" ? "ปิด " : "";
+  const nodes = [fixLabel(e.options.length ? `“${e.phrase}” หมายถึง:` : `สอนคำว่า “${e.phrase}”:`)];
+  for (const o of e.options)
+    nodes.push(fixBtn(o.label, `จำ “${e.phrase}” = ${o.label}` + (verb ? ` แล้ว${verb}ให้เลย` : ""), b => {
+      b.classList.add("busy");
+      api("fix", e.phrase, o.kind, o.key, e.verb).then(msg => { toast(msg); hideFix(); });
+    }));
+  nodes.push(fixBtn("อื่นๆ…", "เลือกจากรายชื่อทั้งหมด", () => { hideFix(); openTeach(e.heard); }, "dim"));
+  nodes.push(fixBtn("✕", "ไม่ต้อง", hideFix, "dim"));
+  showFixCard(nodes, 30);
+}
+function showLearned(e) {
+  showFixCard([fixLabel(`จำแล้ว: “${e.phrase}” = ${e.label}`, true),
+    fixBtn("ไม่ต้องจำ", "ยกเลิกคำที่เพิ่งจำ", b => {
+      b.classList.add("busy"); api("forget", e.phrase).then(msg => { toast(msg); hideFix(); });
+    }, "dim")], 12);
+}
+
+/* ---------- teach a new word (click a LOG entry) ---------- */
+let tTargets = [], tSel = null, tInfo = null, tEdited = false;
+function toast(msg) {
+  const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3000);
+}
+function renderTargets() {
+  const q = document.getElementById("tSearch").value.trim().toLowerCase();
+  const ul = document.getElementById("tList"); ul.innerHTML = "";
+  for (const t of tTargets) {
+    if (q && !t.label.toLowerCase().includes(q)) continue;
+    const li = document.createElement("li"); li.textContent = t.label;
+    if (tSel === t) li.className = "sel";
+    li.onclick = () => {
+      tSel = t;
+      /* a command is said with its verb ("เปิด นะต่าง"), a program without it ("นะต่าง") */
+      if (!tEdited && tInfo) document.getElementById("tPhrase").value = t.kind === "cmd" ? tInfo.whole : tInfo.phrase;
+      renderTargets();
+    };
+    ul.appendChild(li);
+  }
+}
+function openTeach(heard) {
+  if (!heard) return;
+  const p = api("teach_info", heard); if (!p) return;
+  p.then(info => {
+    if (!info) { toast("ยังโหลดไม่เสร็จ"); return; }
+    tTargets = info.targets; tSel = null; tInfo = info; tEdited = false;
+    document.getElementById("tHeard").textContent = "ได้ยินว่า: “" + heard + "”";
+    document.getElementById("tPhrase").value = info.phrase;
+    document.getElementById("tSearch").value = "";
+    renderTargets();
+    document.getElementById("teach").classList.add("show");
+    document.getElementById("tSearch").focus();
+  });
+}
+function closeTeach() { document.getElementById("teach").classList.remove("show"); }
+function saveTeach() {
+  const phrase = document.getElementById("tPhrase").value.trim();
+  if (!phrase) { toast("ใส่คำที่พูดก่อนครับ"); return; }
+  if (!tSel) { toast("เลือกคำสั่ง โปรแกรม หรือเว็บไซต์ก่อนครับ"); return; }
+  api("teach", phrase, tSel.kind, tSel.key).then(msg => { toast(msg); closeTeach(); });
+}
+document.getElementById("tSearch").addEventListener("input", renderTargets);
+document.getElementById("tPhrase").addEventListener("input", () => { tEdited = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { closeTeach(); closeModal("help"); closeModal("settings"); } });
+
+/* ---------- state colours ---------- */
+const STATES = {
+  standby:    { c: "#2a9fb5", label: "hold ctrl+space to talk" },
+  listening:  { c: "#00e5ff", label: "listening" },
+  processing: { c: "#9d7bff", label: "processing" },
+  speaking:   { c: "#ffb547", label: "speaking" },
+  asking:     { c: "#7dffb2", label: "waiting for answer" },
+  paused:     { c: "#4a5866", label: "paused" },
+};
+let cur = "standby", level = 0, target = 0;
+function setState(s) {
+  cur = STATES[s] ? s : "standby";
+  document.documentElement.style.setProperty("--c", STATES[cur].c);
+  document.getElementById("state").textContent = STATES[cur].label;
+}
+
+/* ---------- orb (canvas) ---------- */
+const cv = document.getElementById("orb"), ctx = cv.getContext("2d");
+function resize() {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  cv.width = r.width * d; cv.height = r.width * d;
+}
+addEventListener("resize", resize); resize();
+
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+}
+let t0 = performance.now();
+function draw(now) {
+  const t = (now - t0) / 1000, W = cv.width, R = W / 2, col = STATES[cur].c;
+  level += (target - level) * 0.25; target *= 0.92;
+  const active = cur !== "standby" && cur !== "paused";
+  const amp = Math.min(1, level * 9);
+  ctx.clearRect(0, 0, W, W);
+  ctx.save(); ctx.translate(R, R);
+
+  // glow
+  const g = ctx.createRadialGradient(0, 0, R * .05, 0, 0, R * .62);
+  g.addColorStop(0, hexA(col, .55 + amp * .35)); g.addColorStop(.35, hexA(col, .12 + amp * .15)); g.addColorStop(1, hexA(col, 0));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * .62, 0, Math.PI * 2); ctx.fill();
+
+  // segmented rotating rings
+  const rings = [
+    { r: .90, w: .010, segs: 48, gap: .55, sp: .05 },
+    { r: .80, w: .022, segs: 6,  gap: .25, sp: -.18 },
+    { r: .70, w: .008, segs: 90, gap: .5,  sp: .10 },
+    { r: .62, w: .030, segs: 3,  gap: .45, sp: .35 },
+  ];
+  for (const k of rings) {
+    const n = k.segs, step = Math.PI * 2 / n, sp = k.sp * (active ? 1.8 : .6);
+    ctx.strokeStyle = hexA(col, active ? .85 : .45); ctx.lineWidth = W * k.w; ctx.lineCap = "butt";
+    for (let i = 0; i < n; i++) {
+      const a = i * step + t * sp;
+      ctx.beginPath(); ctx.arc(0, 0, R * k.r, a, a + step * (1 - k.gap)); ctx.stroke();
+    }
+  }
+
+  // voice waveform ring
+  const base = R * .42, pts = 120;
+  ctx.beginPath();
+  for (let i = 0; i <= pts; i++) {
+    const a = i / pts * Math.PI * 2;
+    const wob = Math.sin(a * 6 + t * 4) * .5 + Math.sin(a * 11 - t * 6) * .3 + Math.sin(a * 3 + t * 2) * .2;
+    const r = base + wob * R * (.015 + amp * .12) * (active ? 1 : .4);
+    i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  ctx.strokeStyle = hexA(col, .95); ctx.lineWidth = W * .006; ctx.shadowColor = col; ctx.shadowBlur = W * .03;
+  ctx.stroke(); ctx.shadowBlur = 0;
+
+  // core
+  const cr = R * (.17 + amp * .06 + Math.sin(t * 2.2) * .008);
+  const cg = ctx.createRadialGradient(0, 0, 0, 0, 0, cr);
+  cg.addColorStop(0, "#ffffff"); cg.addColorStop(.35, hexA(col, .95)); cg.addColorStop(1, hexA(col, .05));
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, cr, 0, Math.PI * 2); ctx.fill();
+
+  // ticks
+  ctx.strokeStyle = hexA(col, .35); ctx.lineWidth = W * .003;
+  for (let i = 0; i < 60; i++) {
+    const a = i / 60 * Math.PI * 2, l = i % 5 ? .02 : .045;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * R * .965, Math.sin(a) * R * .965);
+    ctx.lineTo(Math.cos(a) * R * (.965 - l), Math.sin(a) * R * (.965 - l)); ctx.stroke();
+  }
+  ctx.restore();
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+/* ---------- clock ---------- */
+const DAYS = ["อาทิตย์","จันทร์","อังคาร","พุธ","พฤหัสบดี","ศุกร์","เสาร์"];
+const MONTHS = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
+function tick() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  document.getElementById("clock").textContent = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  document.getElementById("date").textContent = `วัน${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear() + 543}`;
+}
+setInterval(tick, 1000); tick();
+
+/* ---------- events from Python ---------- */
+let lastQ = "";
+function meter(id, v, txt) {
+  document.getElementById(id + "V").textContent = txt;
+  document.getElementById(id + "M").style.width = (v ?? 0) + "%";
+}
+function addLog(q, a, ignored) {
+  const li = document.createElement("li"), d = new Date();
+  li.innerHTML = `<div class="t"></div><div class="q"></div><div class="a"></div>`;
+  li.querySelector(".t").textContent = d.toTimeString().slice(0, 8);
+  li.querySelector(".q").textContent = q ? "› " + q : "";
+  li.querySelector(".a").textContent = a;
+  if (ignored) li.classList.add("ign");
+  if (q) { li.title = "คลิกเพื่อสอนคำนี้ให้ " + NAME.display; li.onclick = () => openTeach(q); }
+  const h = document.getElementById("hist"); h.prepend(li);
+  while (h.children.length > 60) h.lastChild.remove();
+}
+/* ---------- live log page ---------- */
+const LOG_MAX = 1500;
+let logLines = [], logFilter = "all", logPaused = false, logOpen = false, logPending = 0;
+function logKind(l) {
+  const m = l.msg;
+  if (l.lvl === "ERROR" || l.lvl === "CRITICAL") return "err";
+  if (l.lvl === "WARNING") return "warn";
+  if (m.startsWith("HEARD:")) return "heard";
+  if (m.startsWith("CMD:")) return "cmd";
+  if (/^SAY.*(ไม่เข้าใจ|ไม่พบ)/.test(m) || m.startsWith("ignored")) return "miss";
+  if (m.startsWith("SAY")) return "say";
+  return "sys";
+}
+function logPass(l) {
+  const k = logKind(l), q = document.getElementById("logq").value.trim().toLowerCase();
+  if (logFilter === "talk" && !["heard", "say", "cmd", "miss"].includes(k)) return false;
+  if (logFilter === "miss" && k !== "miss") return false;
+  if (logFilter === "warn" && k !== "warn" && k !== "err") return false;
+  return !q || l.msg.toLowerCase().includes(q);
+}
+function logRow(l) {
+  const k = logKind(l), d = document.createElement("div");
+  d.className = "ln k-" + k;
+  const tag = {heard: "ได้ยิน", cmd: "คำสั่ง", say: "ตอบ", miss: "ไม่เข้าใจ", warn: "เตือน", err: "ผิดพลาด"}[k] || "ระบบ";
+  const msg = l.msg.replace(/^(HEARD|CMD|SAY(?: \(chime\))?):\s*/, "");
+  d.innerHTML = '<span class="t"></span><span class="k"></span><span class="m"></span>';
+  d.children[0].textContent = l.t; d.children[1].textContent = tag; d.children[2].textContent = msg;
+  if (l.src && l.src !== "ghost") d.title = l.src;
+  return d;
+}
+function logAtBottom(box) { return box.scrollHeight - box.scrollTop - box.clientHeight < 40; }
+function renderLog() {
+  const box = document.getElementById("loglist"), frag = document.createDocumentFragment();
+  let day = "", n = 0;
+  for (const l of logLines) {
+    if (!logPass(l)) continue;
+    if (l.d !== day) { day = l.d; const h = document.createElement("div"); h.className = "day"; h.textContent = day; frag.appendChild(h); }
+    frag.appendChild(logRow(l)); n++;
+  }
+  box.replaceChildren(frag);
+  if (!n) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "ไม่มีรายการที่ตรงกับตัวกรอง"; box.appendChild(e); }
+  box.dataset.day = day;
+  document.getElementById("logCount").textContent = n + " / " + logLines.length + " บรรทัด (ตั้งแต่เปิด" + NAME.display + "ครั้งล่าสุด)";
+  if (!logPaused) box.scrollTop = box.scrollHeight;
+}
+function addLogLine(l) {
+  logLines.push(l);
+  if (logLines.length > LOG_MAX) logLines.splice(0, logLines.length - LOG_MAX);
+  if (!logOpen || !logPass(l)) return;
+  const box = document.getElementById("loglist"), stick = !logPaused && logAtBottom(box);
+  const empty = box.querySelector(".empty"); if (empty) empty.remove();
+  if (box.dataset.day !== l.d) { box.dataset.day = l.d; const h = document.createElement("div"); h.className = "day"; h.textContent = l.d; box.appendChild(h); }
+  box.appendChild(logRow(l));
+  while (box.children.length > LOG_MAX) box.firstChild.remove();
+  if (stick) box.scrollTop = box.scrollHeight; else if (logPaused) { logPending++; setLive(); }
+  document.getElementById("logCount").textContent = logLines.length + " บรรทัด (ตั้งแต่เปิด" + NAME.display + "ครั้งล่าสุด)";
+}
+function setLive() {
+  const el = document.getElementById("logLive");
+  el.classList.toggle("paused", logPaused);
+  el.textContent = logPaused ? (logPending ? `หยุดเลื่อน · ใหม่ ${logPending}` : "หยุดเลื่อน") : "LIVE";
+  document.getElementById("logPauseBtn").textContent = logPaused ? "เลื่อนตาม" : "หยุดเลื่อน";
+}
+function toggleLogPause() {
+  logPaused = !logPaused; logPending = 0; setLive();
+  if (!logPaused) { const b = document.getElementById("loglist"); b.scrollTop = b.scrollHeight; }
+}
+function setLogFilter(btn) {
+  logFilter = btn.dataset.f;
+  document.querySelectorAll(".logbar .chip").forEach(c => c.classList.toggle("on", c === btn));
+  renderLog();
+}
+function openLog() {
+  logOpen = true; logPaused = false; logPending = 0; setLive();
+  document.getElementById("logview").classList.add("show");
+  const p = api("log_history");
+  if (!p) { renderLog(); return; }
+  p.then(lines => { logLines = lines || []; renderLog(); api("log_watch", true); });
+}
+function closeLog() {
+  logOpen = false; api("log_watch", false);
+  closeModal("logview");
+}
+function copyLog() {
+  const txt = logLines.filter(logPass).map(l => `${l.d} ${l.t} ${l.lvl} ${l.msg}`).join("\n");
+  navigator.clipboard.writeText(txt).then(() => toast("คัดลอกแล้ว"), () => toast("คัดลอกไม่ได้"));
+}
+document.getElementById("loglist").addEventListener("scroll", e => {   // scrolling up = pause, back to bottom = live
+  if (!logOpen) return;
+  const bottom = logAtBottom(e.target);
+  if (!bottom && !logPaused) { logPaused = true; setLive(); }
+  else if (bottom && logPaused) { logPaused = false; logPending = 0; setLive(); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && logOpen) closeLog(); });
+/* ---------- "สแกนเครื่อง" page ---------- */
+let scanData = null, scanKind = "main";
+const KIND_TH = {app: "แอป", game: "เกม", system: "ระบบ"};
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function scanBusy(on) {
+  document.getElementById("scanBusy").classList.toggle("on", on);
+  document.getElementById("scanAgain").disabled = on;
+}
+function openScan(scanNow) {
+  document.getElementById("scanview").classList.add("show");
+  if (!scanData) { const p = api("scan_last"); if (p) p.then(r => { if (r && !scanData) showScan(r); else if (!r) showScan(null); }); }
+  if (scanNow) startScan();
+}
+function startScan() {
+  const p = api("scan_start");
+  if (p) { scanBusy(true); p.then(ok => { if (!ok) { scanBusy(false); toast("ยังโหลดไม่เสร็จ"); } }); }
+}
+function stat(cls, n, label) { const d = el("div", "st " + cls); d.append(el("b", null, n), el("span", null, label)); return d; }
+function showScan(r) {
+  scanData = r;
+  const stats = document.getElementById("scanStats"), chg = document.getElementById("scanChg");
+  stats.replaceChildren(); chg.replaceChildren();
+  if (!r) {
+    document.getElementById("scanWhen").textContent = "ยังไม่เคยสแกน";
+    chg.append(el("div", "none", "กด “สแกนอีกครั้ง” หรือพูดว่า “สแกนเครื่อง”"));
+    renderScanList(); document.getElementById("scanHist").textContent = ""; return;
+  }
+  const items = r.items || [], n = k => items.filter(x => x.kind === k).length;
+  document.getElementById("scanWhen").textContent = "สแกนล่าสุด " + r.time + (r.prev_time ? " · เทียบกับ " + r.prev_time : "");
+  stats.append(stat("", items.length, "ทั้งหมด"), stat("", n("app"), "แอป"), stat("", n("game"), "เกม"), stat("", n("system"), "ระบบ / ไดรเวอร์"));
+  if (!r.saved && !r.first) stats.append(stat("add", r.added.length, "เพิ่มมา"), stat("rem", r.removed.length, "หายไป"), stat("upd", r.updated.length, "อัปเดต"));
+  const ci = (cls, tag, name, v) => { const d = el("div", "ci " + cls); d.append(el("span", "tag", tag), el("span", "n", name), el("span", "v", v || "")); return d; };
+  if (r.saved) chg.append(el("div", "none", "ผลการสแกนที่บันทึกไว้ — กด “สแกนอีกครั้ง” เพื่อเทียบกับตอนนี้"));
+  else if (r.first) chg.append(el("div", "none", "สแกนครั้งแรก — บันทึกรายการไว้แล้ว ครั้งหน้าจะบอกว่ามีอะไรเพิ่มมา / หายไป"));
+  else if (!r.added.length && !r.removed.length && !r.updated.length) chg.append(el("div", "none", "ไม่มีอะไรเปลี่ยนตั้งแต่ " + r.prev_time));
+  for (const x of r.added) chg.append(ci("add", "+ เพิ่มมา", x.name, [KIND_TH[x.kind], x.version].filter(Boolean).join(" · ")));
+  for (const x of r.removed) chg.append(ci("rem", "− หายไป", x.name, x.version));
+  for (const x of r.updated) chg.append(ci("upd", "↑ อัปเดต", x.name, x.old + " → " + x.new));
+  const hist = document.getElementById("scanHist"); hist.replaceChildren();
+  if (!(r.history || []).length) hist.textContent = "ยังไม่มีการเปลี่ยนแปลงที่บันทึกไว้";
+  for (const h of r.history || []) {
+    const line = el("div"); line.append(el("b", null, h.time + "  "));
+    const part = (arr, t) => arr && arr.length ? t + " " + arr.join(", ") : "";
+    line.append(document.createTextNode([part(h.added, "เพิ่ม:"), part(h.removed, "หายไป:"), part(h.updated, "อัปเดต:")].filter(Boolean).join(" · ")));
+    hist.append(line);
+  }
+  renderScanList();
+}
+function setScanKind(btn) {
+  scanKind = btn.dataset.k;
+  document.querySelectorAll("#scanview .chip").forEach(c => c.classList.toggle("on", c === btn));
+  renderScanList();
+}
+function renderScanList() {
+  const box = document.getElementById("scanList"), q = document.getElementById("scanq").value.trim().toLowerCase();
+  const items = (scanData && scanData.items) || [];
+  const added = new Set(((scanData && scanData.added) || []).map(x => x.name));
+  const shown = items.filter(x => (scanKind === "all" || (scanKind === "main" ? x.kind !== "system" : x.kind === scanKind))
+    && (!q || (x.name + " " + x.publisher).toLowerCase().includes(q)));
+  const hd = el("div", "pi hd"); ["ชื่อโปรแกรม", "เวอร์ชัน", "ผู้ผลิต", "ติดตั้งเมื่อ", "ขนาด"].forEach(t => hd.append(el("span", null, t)));
+  const frag = document.createDocumentFragment(); frag.append(hd);
+  for (const x of shown) {
+    const d = el("div", "pi" + (added.has(x.name) ? " new" : ""));
+    const nm = el("span", "nm", x.name); nm.title = x.name + (x.kind ? "  (" + KIND_TH[x.kind] + ")" : "");
+    d.append(nm, el("span", "d", x.version), el("span", "d", x.publisher), el("span", "d", x.date),
+             el("span", "d", x.size_mb ? (x.size_mb >= 1024 ? (x.size_mb / 1024).toFixed(1) + " GB" : x.size_mb + " MB") : ""));
+    frag.append(d);
+  }
+  if (!shown.length) frag.append(el("div", "none", items.length ? "ไม่มีรายการที่ตรงกับตัวกรอง" : "—"));
+  box.replaceChildren(frag);
+  document.getElementById("scanCount").textContent = shown.length + " / " + items.length + " รายการ";
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal("scanview"); });
+window.ghost = {
+  on(e) {
+    switch (e.type) {
+      case "state": setState(e.state); break;
+      case "level": target = Math.max(target, e.value); break;
+      case "heard": document.getElementById("heard").textContent = e.text; lastQ = e.text; hideFix(); break;
+      case "reply": {
+        document.getElementById("reply").textContent = e.text;
+        addLog(lastQ, e.text, false);
+        lastQ = "";
+        break;
+      }
+      case "ignored": addLog(e.text, "(ไม่เข้าใจ — คลิกเพื่อสอนคำ)", true); lastQ = ""; break;
+      case "game": showGameBtn(e.on); break;
+      case "name": setName(e); break;
+      case "fix": showFix(e); break;
+      case "learned": showLearned(e); break;
+      case "teach": hideFix(); openTeach(e.heard); break;
+      case "reply_style": showShortBtn(e.short); break;
+      case "favorites": showFavs(e.items); break;
+      case "help": openHelp(); break;
+      case "logline": addLogLine(e); break;
+      case "scan": scanBusy(false);
+        if (suOpen) setupScanDone(e);             /* first the setup page, then the (hidden) scan view */
+        showScan(e);
+        if (!suOpen) document.getElementById("scanview").classList.add("show");
+        break;
+      case "setup_heard": if (suOpen) setupHeard(e); break;
+      case "download": {
+        const bar = document.getElementById("dlbar");
+        if (e.on) {
+          bar.classList.add("show");
+          document.getElementById("dltext").textContent =
+            `⬇ กำลังดาวน์โหลดโมเดลฟังเสียง ${e.pct}% (${e.mb} / ${e.total_mb} MB) — ครั้งแรกครั้งเดียว`;
+          document.getElementById("dlfill").style.width = e.pct + "%";
+        } else {
+          bar.classList.remove("show");
+          toast(e.ok ? "ดาวน์โหลดโมเดลเสร็จแล้ว พร้อมฟังคำสั่ง" : "ดาวน์โหลดโมเดลไม่สำเร็จ — เช็คอินเทอร์เน็ต แล้วเปิดโปรแกรมใหม่");
+        }
+        break;
+      }
+      case "scan_busy": scanBusy(e.on); if (e.error) { toast(e.error); if (suOpen) setupScanDone({items: []}); } break;
+      case "session":
+        if (!e.active) { setState("standby"); document.getElementById("heard").textContent = ""; }
+        break;
+      case "widget": showWidgetBtn(e.on); break;
+      case "intro":                       /* window opening: panels slide in one after another */
+        document.body.classList.remove("intro"); void document.body.offsetWidth;
+        document.body.classList.add("intro"); break;
+      case "stats":
+        meter("cpu", e.cpu, Math.round(e.cpu) + "%");
+        meter("ram", e.ram, Math.round(e.ram) + "%");
+        meter("bat", e.bat, e.bat == null ? "–" : e.bat + "%" + (e.plug ? " ⚡" : ""));
+        break;
+    }
+  }
+};
+setState("standby");
+</script>
+</body>
+</html>
